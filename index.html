@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f6feb">
+<meta name="robots" content="noindex">
+<title>Маршрути Тернополя: з пересадками</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1c2430; --mute:#6b7685; --line:#e2e6ec; --accent:#1f6feb; --bus:#2563eb; --trol:#0f9d58; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14181f; --card:#1d232c; --ink:#e8ecf2; --mute:#95a0af; --line:#2b3340; --accent:#4c8dff; --bus:#4c8dff; --trol:#34c37a; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:760px; margin:0 auto; padding:max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(48px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--mute); font-size:14px; margin-bottom:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
+  .form { display:grid; grid-template-columns:1fr auto; gap:8px; align-items:end; }
+  .fields { display:grid; gap:8px; }
+  label { font-size:13px; color:var(--mute); display:block; margin-bottom:3px; }
+  input { width:100%; min-height:46px; padding:10px 12px; font-size:16px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); }
+  button { font:inherit; min-height:44px; padding:10px 14px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; width:100%; margin-top:10px; }
+  button:disabled { opacity:.5; cursor:default; }
+  #swap { height:46px; min-width:46px; font-size:18px; }
+  .onboard { border-color:var(--accent); }
+  .onboard h2 { margin-top:0; color:var(--ink); text-transform:none; letter-spacing:0; font-size:17px; }
+  .filebtn { display:block; text-align:center; padding:12px 14px; border-radius:8px; background:var(--accent); color:#fff; font-weight:600; cursor:pointer; margin:10px 0 8px; }
+  .linkbtn { background:none; border:0; color:var(--accent); padding:6px 0; min-height:0; text-decoration:underline; cursor:pointer; }
+  [hidden] { display:none !important; }
+  #status { font-size:13px; color:var(--mute); margin:0 0 12px; display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  #status button { padding:6px 10px; min-height:0; font-size:13px; }
+  .badge { display:inline-block; min-width:30px; text-align:center; padding:1px 8px; border-radius:6px; color:#fff; font-weight:700; font-size:14px; margin:1px 2px 1px 0; }
+  .badge.bus { background:var(--bus); }
+  .badge.trolleybus { background:var(--trol); }
+  h2 { font-size:15px; margin:18px 0 8px; color:var(--mute); text-transform:uppercase; letter-spacing:.04em; }
+  .res { padding:10px 0; border-top:1px solid var(--line); }
+  .res:first-of-type { border-top:0; }
+  .leg { margin:2px 0; }
+  .mute { color:var(--mute); font-size:14px; }
+  .warn { font-size:13px; color:var(--mute); margin-top:20px; }
+  .err { color:#c62828; }
+  .fields > div { position:relative; }
+  .ac { position:absolute; left:0; right:0; top:100%; z-index:20; max-height:min(45vh,320px); overflow:auto; background:var(--card); border:1px solid var(--line); border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,.18); margin-top:2px; -webkit-overflow-scrolling:touch; }
+  .ac-item { padding:11px 12px; min-height:44px; cursor:pointer; border-top:1px solid var(--line); }
+  .ac-item:first-child { border-top:0; }
+  .ac-item.on, .ac-item:hover { background:var(--bg); }
+  .ac[hidden] { display:none !important; }
+
+  details summary { cursor:pointer; color:var(--mute); font-size:13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Маршрути Тернополя</h1>
+  <div class="sub">Вкажіть зупинку «звідки» і «куди»: покажу номери, які їдуть напряму, а якщо їх немає, то де пересісти.</div>
+
+  <div class="card">
+    <div class="form">
+      <div class="fields">
+        <div><label for="from">Звідки</label><input id="from" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" placeholder="Почніть вводити назву зупинки"></div>
+        <div><label for="to">Куди</label><input id="to" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" placeholder="Почніть вводити назву зупинки"></div>
+      </div>
+      <button id="swap" title="Поміняти місцями">⇅</button>
+    </div>
+    <button id="go" class="primary" disabled>Знайти маршрут</button>
+  </div>
+
+  <div class="card onboard" id="onboard" hidden>
+    <h2>Спершу завантажте дані про маршрути</h2>
+    <p class="mute">Файл з маршрутами й зупинками (<code>detransport-routes.json</code>) на сайті не зберігається. Його потрібно один раз вибрати на цьому пристрої, і далі він запам'ятається в браузері. Він нікуди не надсилається.</p>
+    <label class="filebtn">Обрати файл з даними<input type="file" id="file2" accept=".json,application/json" hidden></label>
+    <button class="linkbtn" id="useosm">Спробувати дані OpenStreetMap (неповні)</button>
+  </div>
+
+  <div id="status">Завантаження даних…</div>
+  <div id="out"></div>
+
+  <details class="warn" id="diag">
+    <summary>Діагностика даних: які маршрути завантажились</summary>
+    <div id="diagbody"></div>
+  </details>
+
+  <details class="warn" id="about">
+    <summary>Про дані та обмеження</summary>
+    <p>Маршрути й зупинки беруться з OpenStreetMap (ліцензія ODbL), їх вивантажують через Overpass API, тому повнота залежить від того, наскільки добре в OSM описані тернопільські маршрути. Розкладу й руху в реальному часі тут немає, програма не оцінює час, лише кількість зупинок. Пересадки шукаються між зупинками з однаковою назвою. Дані, які ви завантажуєте, зберігаються лише у вашому браузері на цьому пристрої й нікуди не надсилаються.</p>
+    <p><label>Завантажити файл з даними (JSON, зібраний зі сторінки detransport скриптом, або вивантаження з Overpass): <input type="file" id="file" accept=".json"></label></p>
+  </details>
+</main>
+
+<script id="core">
+/* ---- Ядро: побудова мережі та пошук (без DOM, тестується окремо) ---- */
+function normName(s){
+  return String(s).toLowerCase().replace(/[’`ʼ']/g,"'").replace(/\s+/g,' ').trim();
+}
+function lineKey(mode, ref){ return mode + '|' + ref; }
+
+function buildNetwork(osm){
+  const nodes = new Map(), rels = [];
+  for (const e of osm.elements || []) {
+    if (e.type === 'node') nodes.set(e.id, e);
+    else if (e.type === 'relation') rels.push(e);
+  }
+  const display = new Map();      // normName -> гарна назва
+  const reach = new Map();        // stop -> line -> dest -> {hops,to}
+  const lines = new Map();        // line -> {mode, ref}
+  let routeCount = 0;
+  const routeList = [];
+  let skipped = 0;
+
+  for (const r of rels) {
+    const t = r.tags || {};
+    const mode = t.route === 'trolleybus' ? 'trolleybus' : 'bus';
+    const ref = t.ref || t.name || ('#' + r.id);
+    const mem = (r.members || []).filter(m => m.type === 'node');
+    // Якщо є і stop, і platform для одної зупинки, беремо stop, щоб не рахувати двічі
+    let st = mem.filter(m => /^stop/.test(m.role || ''));
+    if (!st.length) st = mem.filter(m => /^platform/.test(m.role || ''));
+    const seq = [], labels = [];
+    for (const m of st) {
+      const n = nodes.get(m.ref);
+      const nm = n && n.tags && (n.tags['name:uk'] || n.tags.name);
+      if (!nm) continue;
+      const key = normName(nm);
+      if (!display.has(key)) display.set(key, nm);
+      if (seq.length && seq[seq.length-1] === key) continue;
+      seq.push(key); labels.push((n.tags && n.tags.label) || nm);
+    }
+    if (seq.length < 2) { skipped++; continue; }
+    routeCount++;
+    routeList.push({ ref, mode, from: t.from || '', to: t.to || '', n: seq.length, id: r.id, ts: t['check_date'] || '' });
+    const lk = lineKey(mode, ref);
+    lines.set(lk, { mode, ref });
+    const toName = t.to || display.get(seq[seq.length-1]) || '';
+    for (let i = 0; i < seq.length; i++) {
+      for (let j = i + 1; j < seq.length; j++) {
+        if (seq[i] === seq[j]) continue;
+        let byLine = reach.get(seq[i]); if (!byLine) reach.set(seq[i], byLine = new Map());
+        let byDest = byLine.get(lk);    if (!byDest) byLine.set(lk, byDest = new Map());
+        const hops = j - i, old = byDest.get(seq[j]);
+        if (!old || hops < old.hops) byDest.set(seq[j], { hops, to: toName, fl: labels[i], tl: labels[j] });
+      }
+    }
+  }
+  const names = [...display.entries()].map(([k, v]) => ({ key: k, name: v }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'uk'));
+  return { reach, display, lines, names, routeCount, routeList, skipped, relTotal: rels.length };
+}
+
+/* ---- Імпорт даних, зібраних зі сторінки detransport (лінія маршруту + значки зупинок) ----
+   raw = [{ref, mode, path:"M.. L.. | M.. L..", stops:[{name,x,y}]}]  (координати в пікселях карти) */
+function cleanStopName(s){ return String(s).replace(/ /g, ' ').replace(/\s+/g, ' ').trim(); }
+function stopBase(s){ return cleanStopName(s).replace(/\s*\([^)]*центру[^)]*\)\s*\d*\s*$/i, '').trim(); }
+
+function rawToOsm(raw){
+  const elements = []; let nid = 1, rid = 1000000; const warn = [];
+  for (const r of raw) {
+    const polys = String(r.path || '').split('|').map(d =>
+      [...d.matchAll(/[ML]\s*(-?[\d.]+)[ ,](-?[\d.]+)/g)].map(m => [+m[1], +m[2]])).filter(p => p.length > 1);
+    if (!polys.length || !(r.stops || []).length) { warn.push(r.ref + ': немає лінії або зупинок'); continue; }
+    const occ = [];
+    for (const s of r.stops) {
+      const cand = [];
+      polys.forEach((P, pi) => { for (let i = 0; i < P.length - 1; i++) {
+        const [ax, ay] = P[i], [bx, by] = P[i + 1], dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+        const t = L ? Math.max(0, Math.min(1, ((s.x - ax) * dx + (s.y - ay) * dy) / L)) : 0;
+        cand.push([Math.hypot(s.x - (ax + t * dx), s.y - (ay + t * dy)), pi * 10000 + i + t]);
+      } });
+      cand.sort((p, q) => p[0] - q[0]);
+      if (!cand.length || cand[0][0] > 50) { warn.push(r.ref + ': «' + s.name + '» далеко від лінії'); continue; }
+      const picks = [cand[0]];
+      if (!/центру/i.test(s.name))   // зупинка без «до/від центру» може бути і на зворотному боці лінії
+        for (const c of cand.slice(1)) if (c[0] <= cand[0][0] + 4 && picks.every(p => Math.abs(c[1] - p[1]) > 6)) { picks.push(c); break; }
+      for (const p of picks) occ.push({ pos: p[1], label: cleanStopName(s.name), base: stopBase(s.name) });
+    }
+    occ.sort((p, q) => p.pos - q.pos);
+    const members = [];
+    for (const o of occ) {
+      const id = nid++;
+      elements.push({ type: 'node', id, tags: { name: o.base, label: o.label } });
+      members.push({ type: 'node', ref: id, role: 'stop' });
+    }
+    elements.push({ type: 'relation', id: rid++, tags: { route: r.mode, ref: r.ref, from: occ[0] ? occ[0].base : '', to: occ.length ? occ[occ.length - 1].base : '' }, members });
+  }
+  return { elements, warn };
+}
+
+function search(net, a, b){
+  const R = net.reach, out = { direct: [], one: [], two: [] };
+  const A = R.get(a);
+  if (!A || a === b) return out;
+
+  for (const [l, dm] of A) { const e = dm.get(b); if (e) out.direct.push({ line: l, hops: e.hops, to: e.to, fl: e.fl, tl: e.tl }); }
+  out.direct.sort((x, y) => x.hops - y.hops);
+
+  const one = new Map();
+  for (const [l1, dm1] of A) for (const [x, e1] of dm1) {
+    if (x === b) continue;
+    const X = R.get(x); if (!X) continue;
+    for (const [l2, dm2] of X) {
+      if (l2 === l1) continue;
+      const e2 = dm2.get(b); if (!e2) continue;
+      let g = one.get(x); if (!g) one.set(x, g = { x, l1: new Map(), l2: new Map(), hops: Infinity });
+      g.l1.set(l1, Math.min(g.l1.get(l1) ?? 1e9, e1.hops));
+      g.l2.set(l2, Math.min(g.l2.get(l2) ?? 1e9, e2.hops));
+      g.hops = Math.min(g.hops, e1.hops + e2.hops);
+    }
+  }
+  out.one = [...one.values()].sort((p, q) => p.hops - q.hops);
+
+  if (!out.direct.length && !out.one.length) {
+    const two = new Map();
+    for (const [l1, dm1] of A) for (const [x, e1] of dm1) {
+      if (x === b) continue;
+      const X = R.get(x); if (!X) continue;
+      for (const [l2, dm2] of X) {
+        if (l2 === l1) continue;
+        for (const [y, e2] of dm2) {
+          if (y === b || y === a || y === x) continue;
+          const Y = R.get(y); if (!Y) continue;
+          for (const [l3, dm3] of Y) {
+            if (l3 === l2) continue;
+            const e3 = dm3.get(b); if (!e3) continue;
+            const k = x + '\u0000' + y;
+            let g = two.get(k); if (!g) two.set(k, g = { x, y, l1: new Set(), l2: new Set(), l3: new Set(), hops: Infinity });
+            g.l1.add(l1); g.l2.add(l2); g.l3.add(l3);
+            g.hops = Math.min(g.hops, e1.hops + e2.hops + e3.hops);
+          }
+        }
+      }
+    }
+    out.two = [...two.values()].sort((p, q) => p.hops - q.hops);
+  }
+  return out;
+}
+</script>
+
+<script id="ui">
+/* ---- Інтерфейс та завантаження даних з OpenStreetMap ---- */
+const ENDPOINTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+const QUERY = `[out:json][timeout:90];
+rel["route"~"^(bus|trolleybus)$"](49.50,25.50,49.62,25.70)->.r;
+(.r; node(r.r:"stop"); node(r.r:"stop_entry_only"); node(r.r:"stop_exit_only");
+ node(r.r:"platform"); node(r.r:"platform_entry_only"); node(r.r:"platform_exit_only"););
+out body;`;
+const CACHE_KEY = 'ternopil-osm-v1', CACHE_TTL = 7 * 24 * 3600 * 1000, OWN_KEY = 'ternopil-own-v1';
+function ownGet(){ try { return JSON.parse(localStorage.getItem(OWN_KEY) || 'null'); } catch(e){ return null; } }
+function ownPut(raw){ try { localStorage.setItem(OWN_KEY, JSON.stringify(raw)); } catch(e){ alert('Не вдалося зберегти дані в браузері: ' + e.message); } }
+function applyOwn(raw, note){
+  const conv = rawToOsm(raw);
+  applyData({ elements: conv.elements }, note + (conv.warn.length ? ` (попереджень: ${conv.warn.length}, див. діагностику)` : ''), 'own');
+  if (conv.warn.length) $('diagbody').insertAdjacentHTML('beforeend', '<p class="mute">Попередження імпорту:<br>' + conv.warn.map(esc).join('<br>') + '</p>');
+}
+
+const $ = id => document.getElementById(id);
+let net = null;
+
+function setStatus(html){ $('status').innerHTML = html; }
+
+function cacheGet(){
+  try { const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); if (c && Date.now() - c.t < CACHE_TTL) return c; } catch(e){}
+  return null;
+}
+function cachePut(osm){ try { localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), osm })); } catch(e){} }
+
+async function fetchOsm(){
+  let lastErr;
+  for (const url of ENDPOINTS) {
+    try {
+      const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(QUERY),
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } catch(e){ lastErr = e; }
+  }
+  throw lastErr;
+}
+
+function applyData(osm, note, src){
+  net = buildNetwork(osm);
+  $('go').disabled = !net.names.length;
+  setStatus(`Завантажено: ${net.routeCount} маршрутів (напрямків), ${net.names.length} зупинок ${note || ''} ` +
+            (src === 'own' ? `<button id="refresh">Видалити мої дані</button>` : `<button id="refresh">Оновити дані OSM</button>`));
+  $('refresh').onclick = () => { if (src === 'own') { try { localStorage.removeItem(OWN_KEY); } catch(e){} $('out').innerHTML = ''; load(false); } else load(true); };
+  renderDiag();
+}
+
+function renderDiag(){
+  // Список номерів, які показує «Де Транспорт»: 1, 2, 4–40, 42, 49, 50
+  const expected = [1, 2]; for (let i = 4; i <= 40; i++) expected.push(i); expected.push(42, 49, 50);
+  const have = new Set(net.routeList.map(r => parseInt(r.ref, 10)).filter(Number.isFinite));
+  const missing = expected.filter(n => !have.has(n));
+  const byRef = new Map();
+  for (const r of net.routeList) { const k = r.mode + '|' + r.ref; (byRef.get(k) || byRef.set(k, []).get(k)).push(r); }
+  const rows = [...byRef.entries()].sort((a, b) => a[0].localeCompare(b[0], 'uk', { numeric: true })).map(([k, rs]) =>
+    `<tr><td>${esc(rs[0].mode === 'bus' ? 'авт.' : 'трол.')} <b>${esc(rs[0].ref)}</b></td><td>${rs.map(r => `${esc(r.from)} → ${esc(r.to)} (${r.n} зуп.)`).join('<br>')}</td></tr>`).join('');
+  $('diagbody').innerHTML =
+    `<p>Усього маршрутів (relation) в OSM: ${net.relTotal}; використано: ${net.routeCount}; пропущено через відсутність зупинок з назвами: ${net.skipped}.</p>` +
+    `<p><b>Немає в даних (порівняно зі списком «Де Транспорт»):</b> ${missing.length ? missing.join(', ') : 'усі номери є'}.</p>` +
+    `<table style="font-size:13px;border-collapse:collapse">${rows}</table>`;
+}
+
+async function load(force){
+  $('go').disabled = true; $('onboard').hidden = true;
+  const own = ownGet();
+  if (own && own.length) { applyOwn(own, '(ваші дані)'); return; }
+  if (!force) {
+    const c = cacheGet(); if (c) { applyData(c.osm, '(OpenStreetMap, з кешу; дані неповні)'); return; }
+    $('onboard').hidden = false; setStatus('Дані ще не завантажені.'); return;
+  }
+  setStatus('Завантажую маршрути з OpenStreetMap…');
+  try { const osm = await fetchOsm(); cachePut(osm); applyData(osm); }
+  catch(e){ setStatus(`<span class="err">Не вдалося завантажити дані (${e.message}).</span> <button id="retry">Спробувати ще</button>`);
+            $('retry').onclick = () => load(true); }
+}
+
+function badge(lk){
+  const l = net.lines.get(lk);
+  return `<span class="badge ${l.mode}" title="${l.mode === 'bus' ? 'Автобус' : 'Тролейбус'}">${esc(l.ref)}</span>`;
+}
+function badges(keys, max){
+  const all = [...keys].sort((a, b) => net.lines.get(a).ref.localeCompare(net.lines.get(b).ref, 'uk', { numeric: true }));
+  const shown = max && all.length > max ? all.slice(0, max) : all;
+  return shown.map(badge).join('') + (shown.length < all.length ? ` <span class="mute">+${all.length - shown.length}</span>` : '');
+}
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+const nm = k => esc(net.display.get(k));
+function stopsWord(n){ const m = n % 10, h = n % 100; return n + (m === 1 && h !== 11 ? ' зупинка' : (m >= 2 && m <= 4 && (h < 12 || h > 14)) ? ' зупинки' : ' зупинок'); }
+
+function findStop(text){
+  const k = normName(text);
+  if (net.display.has(k)) return k;
+  const c = suggest(text, 2);
+  if (c.length === 1 || (c.length > 1 && c[0].sc >= 99.9 && c[1].sc < 99.9)) return c[0].key;
+  return null;
+}
+
+function render(a, b, res){
+  let h = `<div class="mute">${nm(a)} → ${nm(b)}</div>`;
+  if (res.direct.length) {
+    h += `<h2>Без пересадок</h2><div class="card">`;
+    for (const d of res.direct) h += `<div class="res">${badge(d.line)} <span class="mute">${d.fl && d.tl ? 'сісти на «' + esc(d.fl) + '», вийти на «' + esc(d.tl) + '» · ' : (d.to ? 'у напрямку «' + esc(d.to) + '» · ' : '')}${stopsWord(d.hops)}</span></div>`;
+    h += `</div>`;
+  }
+  if (res.one.length) {
+    let o = '';
+    for (const g of res.one.slice(0, 10))
+      o += `<div class="res"><div class="leg">${badges(g.l1.keys(), 8)} → пересадка на «<b>${nm(g.x)}</b>» → ${badges(g.l2.keys(), 8)}</div><div class="mute">разом ≈ ${stopsWord(g.hops)}</div></div>`;
+    h += res.direct.length
+      ? `<details style="margin-top:14px"><summary>Також з пересадкою (${res.one.length})</summary><div class="card">${o}</div></details>`
+      : `<h2>З однією пересадкою</h2><div class="card">${o}</div>`;
+  }
+  if (res.two.length) {
+    h += `<h2>З двома пересадками</h2><div class="card">`;
+    for (const g of res.two.slice(0, 10))
+      h += `<div class="res"><div class="leg">${badges(g.l1)} → «<b>${nm(g.x)}</b>» → ${badges(g.l2)} → «<b>${nm(g.y)}</b>» → ${badges(g.l3)}</div><div class="mute">разом ≈ ${stopsWord(g.hops)}</div></div>`;
+    h += `</div>`;
+  }
+  if (!res.direct.length && !res.one.length && !res.two.length)
+    h += `<div class="card">Не знайшов маршруту навіть із двома пересадками. Можливо, в OpenStreetMap ця частина мережі описана неповно.</div>`;
+  $('out').innerHTML = h;
+}
+
+function go(){
+  const a = findStop($('from').value), b = findStop($('to').value);
+  if (!a || !b) { $('out').innerHTML = `<div class="card err">Оберіть зупинки зі списку підказок (не знайдено: ${!a ? 'звідки' : ''}${!a && !b ? ', ' : ''}${!b ? 'куди' : ''}).</div>`; return; }
+  if (a === b) { $('out').innerHTML = `<div class="card">Це та сама зупинка.</div>`; return; }
+  render(a, b, search(net, a, b));
+}
+
+/* ---- Підказки назв зупинок під час введення ---- */
+const SKIPW = new Set(['вул', 'вулиця', 'просп', 'проспект', 'бульв', 'бульвар', 'пров', 'пл', 'площа']);
+function toks(s){ return normName(s).replace(/[«»"“”()\.,]/g, ' ').split(/\s+/).filter(t => t && !SKIPW.has(t)); }
+function suggest(q, limit){
+  const qt = toks(q);
+  if (!qt.length || !net) return [];
+  const qs = qt.join(' '), out = [];
+  net.names.forEach((n, idx) => {
+    const t = n._t || (n._t = toks(n.name)), ns = t.join(' ');
+    let sc;
+    if (ns === qs) sc = 100;
+    else if (ns.startsWith(qs)) sc = 80;
+    else if (qt.every(w => t.some(x => x.startsWith(w)))) sc = 60;
+    else if (ns.includes(qs)) sc = 50;
+    else return;
+    out.push({ idx, name: n.name, key: n.key, sc: sc - Math.min(20, Math.abs(ns.length - qs.length) / 4) });
+  });
+  out.sort((a, b) => b.sc - a.sc || a.name.localeCompare(b.name, 'uk'));
+  return out.slice(0, limit || 8);
+}
+function attachAC(input){
+  const box = document.createElement('div');
+  box.className = 'ac'; box.hidden = true; input.parentNode.appendChild(box);
+  let items = [], active = -1;
+  const hide = () => { box.hidden = true; active = -1; };
+  const render = () => {
+    items = suggest(input.value);
+    if (!items.length || document.activeElement !== input) { hide(); return; }
+    box.innerHTML = items.map((it, i) => `<div class="ac-item${i === active ? ' on' : ''}" data-i="${i}">${esc(it.name)}</div>`).join('');
+    box.hidden = false;
+  };
+  const choose = i => {
+    input.value = items[i].name; hide();
+    const other = input.id === 'from' ? $('to') : $('from');
+    if (other.value.trim()) go(); else other.focus();
+  };
+  input.addEventListener('input', () => { active = -1; render(); });
+  input.addEventListener('focus', render);
+  input.addEventListener('blur', () => setTimeout(hide, 150));
+  input.addEventListener('keydown', e => {
+    if (box.hidden) return;
+    if (e.key === 'ArrowDown') { active = Math.min(items.length - 1, active + 1); render(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { active = Math.max(0, active - 1); render(); e.preventDefault(); }
+    else if (e.key === 'Enter' && active >= 0) { choose(active); e.preventDefault(); e.stopImmediatePropagation(); }
+    else if (e.key === 'Escape') hide();
+  });
+  box.addEventListener('pointerdown', e => { const el = e.target.closest('.ac-item'); if (el) { e.preventDefault(); choose(+el.dataset.i); } });
+}
+attachAC($('from')); attachAC($('to'));
+
+$('go').onclick = go;
+['from', 'to'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') go(); }));
+$('swap').onclick = () => { const t = $('from').value; $('from').value = $('to').value; $('to').value = t; if (net && $('from').value && $('to').value) go(); };
+async function onFile(e){ const f = e.target.files[0]; if (!f) return; try {
+  const j = JSON.parse(await f.text());
+  if (Array.isArray(j)) { ownPut(j); $('onboard').hidden = true; applyOwn(j, '(ваші дані)'); } else { $('onboard').hidden = true; applyData(j, '(з файлу)'); }
+} catch(err){ setStatus(`<span class="err">Файл не вдалося прочитати: ${esc(err.message)}</span>`); } e.target.value = ''; }
+$('file').onchange = onFile; $('file2').onchange = onFile;
+$('useosm').onclick = () => { $('onboard').hidden = true; load(true); };
+
+// Усередині Telegram (Mini App): розгорнути вікно
+if (/tgWebApp/.test(location.hash)) {
+  const sc = document.createElement('script'); sc.src = 'https://telegram.org/js/telegram-web-app.js';
+  sc.onload = () => { try { Telegram.WebApp.ready(); Telegram.WebApp.expand(); } catch(e){} };
+  document.head.appendChild(sc);
+}
+load(false);
+</script>
+</body>
+</html>
